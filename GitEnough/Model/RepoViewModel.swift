@@ -1200,15 +1200,20 @@ public final class RepoViewModel: ObservableObject, Identifiable {
         isLoadingDiff = true
         selectedFileDiff = ""
         queue.async {
-            let diff: String
-            if change.isUntracked {
-                diff = (try? self.client.diffForUntracked(path: change.path)) ?? ""
-            } else {
-                diff = (try? self.client.diff(path: change.path, staged: staged)) ?? ""
+            let result = Result {
+                if change.isUntracked {
+                    return try self.client.diffForUntracked(path: change.path)
+                }
+                return try self.client.diff(path: change.path, staged: staged)
             }
             DispatchQueue.main.async {
                 guard generation == self.fileDiffGeneration else { return }
-                self.selectedFileDiff = diff
+                switch result {
+                case .success(let diff):
+                    self.selectedFileDiff = diff
+                case .failure(let error):
+                    self.errorMessage = error.localizedDescription
+                }
                 self.isLoadingDiff = false
             }
         }
