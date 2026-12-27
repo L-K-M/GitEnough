@@ -139,6 +139,14 @@ See [Mac verification](docs/mac-verification.md) for the workflow checks and lim
 
 ## Linux
 
+The GTK archive on the [releases page](https://github.com/L-K-M/GitEnough/releases)
+targets Ubuntu 24.04 on x86-64. Install the Swift 6.2.1 runtime and
+`git libgtk-4-1 libsecret-tools`. Download the archive and its matching
+`.sha256` file into an empty folder. Run `sha256sum -c *.sha256`, then
+`tar -xzf GitEnough-*.tar.gz` and start `gitenough-gtk` from the extracted
+folder. To update, verify and unpack the next release into a new folder
+and launch that copy. This download has no automatic updater.
+
 GitEnough runs on Ubuntu with a **GTK 4** front end. Same core, same git
 plumbing, same lane graph — a second way to look at it, not a second
 implementation.
