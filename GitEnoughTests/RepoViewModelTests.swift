@@ -18,6 +18,28 @@ final class RepoViewModelTests: XCTestCase {
                              defaults: defaults)
     }
 
+    func testDiffReadFailureIsReportedOnlyForCurrentSelection() {
+        let file = FileChange(path: "notes.txt", originalPath: nil,
+                              stagedStatus: nil, unstagedStatus: .modified)
+        for clear in [false, true] {
+            let model = makeViewModel()
+            let completed = expectation(description: "Diff read returned on main queue")
+            DispatchQueue.main.async {
+                model.selectFile(file, staged: false)
+                if clear { model.selectFile(nil, staged: false) }
+                model.queue.async {
+                    DispatchQueue.main.async {
+                        XCTAssertEqual(model.errorMessage == nil, clear)
+                        XCTAssertFalse(model.isLoadingDiff)
+                        XCTAssertTrue(model.selectedFileDiff.isEmpty)
+                        completed.fulfill()
+                    }
+                }
+            }
+            wait(for: [completed], timeout: 10)
+        }
+    }
+
     // MARK: - Pull guard
 
     func testPullWithoutUpstreamFailsGracefully() {
