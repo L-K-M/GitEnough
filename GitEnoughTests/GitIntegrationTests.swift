@@ -1794,6 +1794,19 @@ final class GitIntegrationTests: XCTestCase {
                        "report[1].txt")
     }
 
+    func testReignoreLiteralExceptionMatchesGit() throws {
+        let original = "/report.txt\n!report.txt\n"
+        try write("data\n", to: "report.txt")
+        try write("other\n", to: "other.txt")
+        try write(original, to: ".gitignore")
+        XCTAssertFalse(client.isIgnored(path: "report.txt"))
+
+        let bytes = try XCTUnwrap(GitIgnore.appendedBytes("report.txt", to: original))
+        try (Data(original.utf8) + bytes).write(to: repoURL.appendingPathComponent(".gitignore"))
+        XCTAssertTrue(client.isIgnored(path: "report.txt"))
+        XCTAssertFalse(client.isIgnored(path: "other.txt"))
+    }
+
     func testIsIgnoredDetectsBroaderExistingPatterns() throws {
         try write("*.log\nbuild/\n", to: ".gitignore")
         XCTAssertTrue(client.isIgnored(path: "error.log"))

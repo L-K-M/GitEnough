@@ -48,6 +48,23 @@ final class GitIgnoreTests: XCTestCase {
                        "report[1].txt\n/report\\[1\\].txt\n")
     }
 
+    func testReignoreAfterLiteralException() throws {
+        for (path, pattern) in [("report.txt", "report.txt"),
+                                ("dir/report[1].txt", "dir/report\\[1\\].txt"),
+                                ("!keep.txt", "\\!keep.txt")] {
+            for exception in ["!" + pattern, "!/" + pattern] {
+                let original = "/" + pattern + "\r\n" + exception + "\r\n# note\n"
+                let once = GitIgnore.appending(path, to: original)
+                XCTAssertEqual(once, original + "/" + pattern + "\n")
+                let bytes = try XCTUnwrap(GitIgnore.appendedBytes(path, to: original))
+                XCTAssertEqual(Data(original.utf8) + bytes, Data(once.utf8))
+                XCTAssertEqual(GitIgnore.appending(path, to: once), once)
+            }
+        }
+        let unrelated = "/report.txt\n!other.txt\n"
+        XCTAssertEqual(GitIgnore.appending("report.txt", to: unrelated), unrelated)
+    }
+
     func testAppendingDetectsDuplicatesInCRLFFiles() {
         let crlf = "/a.txt\r\n/report\\[1\\].txt\r\n"
         XCTAssertEqual(GitIgnore.appending("report[1].txt", to: crlf), crlf)
