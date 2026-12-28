@@ -104,7 +104,9 @@ public enum DiffParser {
                 // column is a space. Classifying on `rawLine.first` alone called
                 // that a context line — i.e. told the user, mid-conflict, that
                 // their own side's new line was unchanged.
-                let columns = rawLine.prefix(markerColumns)
+                // Git writes one ASCII scalar per parent. A leading combining
+                // mark in the content can share a Character with the last marker.
+                let columns = rawLine.unicodeScalars.prefix(markerColumns)
                 if columns.contains(where: { $0 == "+" }) {
                     kind = .addition
                 } else if columns.contains(where: { $0 == "-" }) {
@@ -178,8 +180,8 @@ public enum DiffParser {
         }
         // A fragment handed to the parser without its `@@` line still colours
         // its changes, rather than falling silently to context.
-        if rawLine.hasPrefix("+") { return .addition }
-        if rawLine.hasPrefix("-") { return .deletion }
+        if rawLine.unicodeScalars.first == "+" { return .addition }
+        if rawLine.unicodeScalars.first == "-" { return .deletion }
         return .context
     }
 
@@ -196,7 +198,13 @@ public enum DiffParser {
     private static func emphasizeIntralineChanges(_ lines: [DiffLine]) -> [DiffLine] {
         var result = lines
         var index = 0
+        var markerColumns = 1
         while index < result.count {
+            if result[index].kind == .hunk {
+                markerColumns = result[index].text.prefix(while: { $0 == "@" }).count - 1
+            } else if result[index].kind == .fileHeader {
+                markerColumns = 1
+            }
             guard result[index].kind == .deletion else {
                 index += 1
                 continue
@@ -215,7 +223,8 @@ public enum DiffParser {
             for pair in 0..<min(deletions.count, additions.count) {
                 let (oldRanges, newRanges) = changedWordRanges(
                     old: result[deletions[pair]].text,
-                    new: result[additions[pair]].text)
+                    new: result[additions[pair]].text,
+                    markerColumns: markerColumns)
                 result[deletions[pair]].emphasizedRanges = oldRanges
                 result[additions[pair]].emphasizedRanges = newRanges
             }
@@ -224,15 +233,12 @@ public enum DiffParser {
     }
 
     /// Ranges of the changed words in a paired -/+ line, or empty arrays when the
-    /// lines' word content is identical. Ranges cover the *whole* line including
-    /// the +/- prefix, but the prefix is skipped for comparison and never lands
-    /// inside a returned range (it always trims away as the common prefix).
-    private static func changedWordRanges(old: String, new: String)
+    /// lines' word content is identical. Skip every parent column, keeping
+    /// the ranges on Character boundaries for both renderers.
+    private static func changedWordRanges(old: String, new: String, markerColumns: Int)
         -> ([Range<String.Index>], [Range<String.Index>]) {
-        // Substrings share the parent string's indices, so token ranges map
-        // straight back onto the original line.
-        let oldTokens = wordTokens(of: old.dropFirst())   // drop the '-' prefix
-        let newTokens = wordTokens(of: new.dropFirst())    // drop the '+' prefix
+        let oldTokens = wordTokens(of: old.dropFirst(markerColumns))
+        let newTokens = wordTokens(of: new.dropFirst(markerColumns))
 
         var start = 0
         while start < oldTokens.count, start < newTokens.count,
