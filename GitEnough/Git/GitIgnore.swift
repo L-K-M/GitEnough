@@ -32,7 +32,7 @@ public enum GitIgnore {
 
     /// The .gitignore content after ignoring `path` (the entry is anchored to
     /// the repo root with a leading slash). Returns the input unchanged when
-    /// an equivalent entry already exists.
+    /// the last matching literal rule already ignores the path.
     public static func appending(_ path: String, to existing: String) -> String {
         let escaped = escape(path)
         // Only the escaped pattern is guaranteed to mean this literal path.
@@ -40,14 +40,17 @@ public enum GitIgnore {
         // trailing whitespace have different gitignore semantics and must not
         // suppress the literal rule.
         let candidates = [escaped, "/" + escaped]
-        let duplicates = existing.components(separatedBy: .newlines)
-            .map(strippingTrailingUnescapedWhitespace)
-            // Comment and negation lines can never ignore a path, so they
-            // must not suppress the append (a file may literally be named
-            // "#notes.md" or "!keep.txt").
-            .filter { !$0.hasPrefix("#") && !$0.hasPrefix("!") }
-            .contains { candidates.contains($0) }
-        guard !duplicates else { return existing }
+        // A later literal exception makes an earlier ignore rule ineffective.
+        // Search backwards so the most recent rule wins. Keep glob matching
+        // in git check-ignore, which the caller runs before opening the file.
+        for line in existing.components(separatedBy: .newlines).reversed() {
+            let rule = strippingTrailingUnescapedWhitespace(line)
+            if rule.hasPrefix("!") {
+                if candidates.contains(String(rule.dropFirst())) { break }
+            } else if candidates.contains(rule) {
+                return existing
+            }
+        }
         let separator = existing.isEmpty || existing.hasSuffix("\n") ? "" : "\n"
         return existing + separator + "/" + escaped + "\n"
     }

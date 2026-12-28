@@ -878,23 +878,9 @@ public final class RepoViewModel: ObservableObject, Identifiable {
                     message: "Couldn't build a .gitignore rule for “\(change.path)”. Nothing was written.",
                     exitCode: -1)
             }
-            // Empty means something specific here, and it used to return
-            // quietly on the reasoning that appending a duplicate "would not
-            // help". That was wrong: gitignore is **last-match-wins**, so
-            // appending the rule again after the negation does re-ignore the
-            // path. Measured, git 2.43:
-            //
-            //     /build          →  check-ignore exit 1  (not ignored)
-            //     !/build
-            //     /build          →  check-ignore exit 0, matched at line 3
-            //
-            // So the quiet return discarded a click that would have worked.
-            // Reaching here at all means `isIgnored` said no while the literal
-            // rule is present, which only a later `!` negation produces — a
-            // state the user can act on. Saying so beats reporting success and
-            // writing nothing; appending automatically is the better answer
-            // still, and needs `appending` to stop suppressing the duplicate at
-            // this one call site. Recorded rather than reached for here.
+            // GitIgnore handles literal exceptions in this file. A wildcard
+            // exception or a nested .gitignore can also keep the path visible.
+            // If we cannot explain the override, keep the manual fallback.
             guard !addition.isEmpty else {
                 throw GitError(
                     message: "Can't ignore “\(change.path)”: it is already listed in "
