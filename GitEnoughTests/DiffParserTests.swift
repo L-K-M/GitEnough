@@ -4,6 +4,37 @@ import XCTest
 /// Tests for unified-diff classification and intraline (word-level) emphasis.
 final class DiffParserTests: XCTestCase {
 
+    func testLeadingCombiningMarkKeepsHunkMarkersAndFollowingChanges() {
+        let mark = "\u{301}"
+        let lines = DiffParser.parse("""
+        @@ -1,3 +1,3 @@
+        -\(mark)old
+        +\(mark)new
+         \(mark)unchanged
+        --- old
+        +++ new
+        """)
+        XCTAssertEqual(lines.map(\.kind), [.hunk, .deletion, .addition, .context, .deletion, .addition])
+        XCTAssertEqual(lines[1].text, "-\(mark)old")
+        XCTAssertEqual(lines[2].text, "+\(mark)new")
+    }
+
+    func testWordsExcludeAllParentColumnsAndResetAtOrdinaryHunk() {
+        let lines = DiffParser.parse("""
+        @@@ -1 -1 +1 @@@
+        --red label
+        ++blue label
+        diff --git a/b b/b
+        @@ -1 +1 @@
+        -one label
+        +two label
+        """)
+        XCTAssertEqual(emphasizedText(of: lines[1]), ["red"])
+        XCTAssertEqual(emphasizedText(of: lines[2]), ["blue"])
+        XCTAssertEqual(emphasizedText(of: lines[5]), ["one"])
+        XCTAssertEqual(emphasizedText(of: lines[6]), ["two"])
+    }
+
     private func emphasizedText(of line: DiffLine) -> [String] {
         line.emphasizedRanges.sorted { $0.lowerBound < $1.lowerBound }
             .map { String(line.text[$0]) }
