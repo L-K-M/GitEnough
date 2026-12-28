@@ -6,11 +6,22 @@ public struct ChangeSelection: Equatable {
     public let file: FileChange
     public let isStaged: Bool
 
-    /// Follows a file when staging moves it between sections, preserves the
-    /// chosen side while both exist, and clears a path that disappeared.
+    /// Follows a file between sections and across reported renames, preserving
+    /// the chosen side while both exist. Clears a path that disappeared.
     public func updated(for status: RepoStatus) -> ChangeSelection? {
+        // A rename can leave a new, untracked file at the old path.
+        // Follow the tracked file, but respect a selection of the replacement.
+        func movesSelection(_ change: FileChange) -> Bool {
+            change.isRename && change.originalPath == file.path
+        }
         let staged = status.staged.first { $0.path == file.path }
         let unstaged = status.unstaged.first { $0.path == file.path }
+        if !file.isUntracked, staged == nil, unstaged == nil || unstaged?.isUntracked == true,
+           let moved = status.staged.first(where: movesSelection) ?? status.unstaged.first(where: movesSelection) {
+            let showStaged = moved.isStaged && (isStaged || !moved.hasUnstaged)
+            return ChangeSelection(file: moved, isStaged: showStaged)
+        }
+
         switch (staged, unstaged) {
         case (nil, nil):
             return nil
