@@ -3,6 +3,10 @@
 GitEnough ships via **GitHub Actions** on macOS runners, same shape as its
 sibling apps (Zap, Jetty, TopDrawer):
 
+**Mac jobs.** GitHub has few Mac machines, so the Mac jobs run only for releases and
+when started by hand (`gh workflow run ci.yml --ref <branch>`). On pull requests and
+pushes to `main` they are skipped.
+
 | Workflow | Trigger | What it does |
 |---|---|---|
 | [`ci.yml`](workflows/ci.yml) | every pull request + push to `main` | Two jobs. **Build & Test** (`macos-26`): `xcodebuild clean test` with **no code signing** — builds the app and runs the XCTest suite (parsers, graph layout, and a full end-to-end test that builds a real repo in a temp dir). **Core + GTK (Ubuntu)** (`swift:6.2.1-noble`): `swift build` + `swift test` for the platform-independent library, then builds the GTK 4 front end, so neither half of the Linux port can rot |
