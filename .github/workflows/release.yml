@@ -17,7 +17,61 @@ env:
   APP_NAME: GitEnough
 
 jobs:
+  linux:
+    name: Test and package GTK on Ubuntu
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    container: swift:6.2.1-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Trust the workspace
+        # The container runs as root while the checkout is owned by the runner
+        # user; without this git refuses to operate and the integration tests,
+        # which drive real repositories, fail before they start.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Install GTK 4
+        # The core library and its tests need nothing beyond the toolchain; the
+        # GTK front end needs gtk4's headers, and building it here is what keeps
+        # the Linux UI from breaking unnoticed.
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libgtk-4-dev
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test
+
+      - name: Assemble the Linux download
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          swift build -c release --product gitenough-gtk
+          folder="GitEnough-$GITHUB_REF_NAME-ubuntu-24.04-x86_64"
+          mkdir "$folder"
+          cp .build/release/gitenough-gtk LICENSE README.md "$folder/"
+          test -x "$folder/gitenough-gtk"
+          ldd "$folder/gitenough-gtk" > dependencies.txt
+          if grep 'not found' dependencies.txt; then exit 1; fi
+          tar -czf "$folder.tar.gz" "$folder"
+          sha256sum "$folder.tar.gz" > "$folder.tar.gz.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gtk-release
+          path: GitEnough-*.tar.gz*
+          if-no-files-found: error
+          retention-days: 14
+
   release:
+    needs: linux
     name: Build & publish (unsigned)
     runs-on: macos-26
     steps:
@@ -78,6 +132,13 @@ jobs:
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
           echo "DMG=$DMG" >> "$GITHUB_ENV"
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gtk-release
+          path: linux-release
+      - name: Verify the Linux archive
+        working-directory: linux-release
+        run: shasum -a 256 -c ./*.sha256
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
@@ -85,9 +146,14 @@ jobs:
           files: |
             ${{ env.DMG }}
             ${{ env.ZIP }}
+            linux-release/*.tar.gz*
           generate_release_notes: true
           body: |
-            ### Unsigned build
+            ### Linux
+
+            The GTK archive is for Ubuntu 24.04 x86-64 with Swift 6.2.1, GTK 4, Git and libsecret-tools. See the Linux section of the README for setup and updates.
+
+            ### Unsigned Mac build
 
             This app is **not** code-signed with a Developer ID or notarized, so macOS
             Gatekeeper will warn on first launch. To open it:
@@ -104,9 +170,9 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/published"
           gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/published" \
-            --pattern "$(basename "$ZIP")" --pattern "$(basename "$DMG")"
+            --pattern "$(basename "$ZIP")" --pattern "$(basename "$DMG")" --pattern "GitEnough-*.tar.gz*"
           failed=0
-          for f in "$ZIP" "$DMG"; do
+          for f in "$ZIP" "$DMG" linux-release/*.tar.gz*; do
             if ! cmp -- "$f" "$RUNNER_TEMP/published/$(basename "$f")"; then
               # The published copy provably differs from what was built: take it
               # down before failing, so nobody keeps serving corrupt bytes while
