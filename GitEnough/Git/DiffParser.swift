@@ -214,6 +214,12 @@ public enum DiffParser {
                 deletions.append(index)
                 index += 1
             }
+            // Git puts this annotation between the two runs when the old
+            // file lacked a final newline. Keep its row, but skip it for pairing.
+            if index < result.count, result[index].kind == .meta,
+               result[index].text == "\\ No newline at end of file" {
+                index += 1
+            }
             var additions: [Int] = []
             while index < result.count, result[index].kind == .addition {
                 additions.append(index)
@@ -277,6 +283,9 @@ public enum DiffParser {
     /// map straight back onto the original line.
     private static func wordTokens(of line: Substring)
         -> [(text: Substring, range: Range<String.Index>)] {
+        // The LF split leaves a CR on lines from a CRLF file. Exclude it
+        // from suffix comparison without changing the displayed line or indices.
+        let line = line.last == "\r" ? line.dropLast() : line
         var tokens: [(text: Substring, range: Range<String.Index>)] = []
         var index = line.startIndex
         while index < line.endIndex {
