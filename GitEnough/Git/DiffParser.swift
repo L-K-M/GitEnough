@@ -61,7 +61,10 @@ public enum DiffParser {
         // parent*. Derived from the `@` run rather than assumed, so a three-way
         // `@@@@` works too.
         var markerColumns = 1
-        var rawLines = diff.components(separatedBy: "\n")
+        // Split on Git's LF scalar. On Linux a character-based split can
+        // keep CRLF together and concatenate consecutive changed lines.
+        var rawLines = diff.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { String($0) }
         // Git's output always ends in a newline, so the split leaves a phantom
         // empty final component. Drop exactly that one — an empty line *inside*
         // the body is a context line whose trailing space some tool stripped,
