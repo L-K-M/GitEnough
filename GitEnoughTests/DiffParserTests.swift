@@ -89,6 +89,32 @@ final class DiffParserTests: XCTestCase {
         }
     }
 
+    func testMissingFinalNewlineDoesNotInterruptWordPairing() {
+        let lines = DiffParser.parse("@@ -1,2 +1,2 @@\n keep\n-old two\n\\ No newline at end of file\n+new two\n")
+        XCTAssertEqual(lines.map(\.kind), [.hunk, .context, .deletion, .meta, .addition])
+        XCTAssertEqual(lines.map(emphasizedText), [[], [], ["old"], [], ["new"]])
+    }
+
+    func testOneSidedCRLFPreservesTextWithoutHighlightingSharedWords() {
+        for (old, new) in [("-old two\r", "+new two"), ("-old two", "+new two\r")] {
+            let lines = DiffParser.parse("@@ -1 +1 @@\n\(old)\n\(new)\n")
+            XCTAssertEqual(lines.map(\.text), ["@@ -1 +1 @@", old, new])
+            XCTAssertEqual(lines.map(emphasizedText), [[], ["old"], ["new"]])
+        }
+    }
+
+    func testMissingNewlineAfterTwoDeletionsKeepsBothPairsAligned() {
+        let lines = DiffParser.parse("@@ -1,3 +1,3 @@\n  ++ctx\r\n-old one\r\n-old two\n"
+                                     + "\\ No newline at end of file\n+new one\r\n+new two\r\n")
+        XCTAssertEqual(lines.map(\.kind), [.hunk, .context, .deletion, .deletion, .meta, .addition, .addition])
+        XCTAssertEqual(lines.map(emphasizedText), [[], [], ["old"], ["old"], [], ["new"], ["new"]])
+    }
+
+    func testOtherMetadataDoesNotJoinUnrelatedChanges() {
+        let lines = DiffParser.parse("@@ -1 +1 @@\n-old\n\\ unrelated metadata\n+new\n")
+        XCTAssertTrue(lines.allSatisfy { $0.emphasizedRanges.isEmpty })
+    }
+
     func testChangedWordsAreEmphasizedOnBothSides() {
         let diff = """
 diff --git a/f.txt b/f.txt
