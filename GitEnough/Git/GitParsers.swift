@@ -131,16 +131,21 @@ public enum GitParsers {
     public static func parseStatus(_ output: String) -> RepoStatus {
         var status = RepoStatus()
         for line in output.components(separatedBy: "\n") {
-            if line.hasPrefix("# branch.oid ") {
-                status.headHash = String(line.dropFirst("# branch.oid ".count))
-            } else if line.hasPrefix("# branch.head ") {
-                let head = String(line.dropFirst("# branch.head ".count))
+            // Only strip the ASCII prefix. A leading combining mark in the
+            // payload can share a Swift Character with the final space.
+            func payload(after prefix: String) -> String? {
+                guard line.utf8.starts(with: prefix.utf8) else { return nil }
+                return String(decoding: line.utf8.dropFirst(prefix.utf8.count), as: UTF8.self)
+            }
+
+            if let oid = payload(after: "# branch.oid ") {
+                status.headHash = oid
+            } else if let head = payload(after: "# branch.head ") {
                 status.head = head == "(detached)" ? nil : head
-            } else if line.hasPrefix("# branch.upstream ") {
-                status.upstream = String(line.dropFirst("# branch.upstream ".count))
-            } else if line.hasPrefix("# branch.ab ") {
-                let ab = line.dropFirst("# branch.ab ".count).split(separator: " ")
-                for part in ab {
+            } else if let upstream = payload(after: "# branch.upstream ") {
+                status.upstream = upstream
+            } else if let ab = payload(after: "# branch.ab ") {
+                for part in ab.split(separator: " ") {
                     if part.hasPrefix("+"), let value = Int(part.dropFirst()) { status.ahead = value }
                     if part.hasPrefix("-"), let value = Int(part.dropFirst()) { status.behind = value }
                 }
@@ -177,8 +182,8 @@ public enum GitParsers {
                                         stagedStatus: .unmerged,
                                         unstagedStatus: .unmerged)
                 status.conflicted.append(change)
-            } else if line.hasPrefix("? ") {
-                let change = FileChange(path: unquoteGitPath(String(line.dropFirst(2))),
+            } else if let path = payload(after: "? ") {
+                let change = FileChange(path: unquoteGitPath(path),
                                         originalPath: nil,
                                         stagedStatus: nil,
                                         unstagedStatus: .untracked)
@@ -190,17 +195,12 @@ public enum GitParsers {
         return status
     }
 
-    /// Splitting that preserves a path containing spaces in the last field:
-    /// splits on single spaces at most `maxSplits` times.
+    /// Git separates fields with ASCII spaces. A leading combining mark in a
+    /// path or ref can join the separator into a single Swift Character.
+    /// Keep every space in the last field, including any at the start.
     private static func splitLimit(_ line: String, maxSplits: Int) -> [String] {
-        var fields: [String] = []
-        var rest = Substring(line)
-        while fields.count < maxSplits, let space = rest.firstIndex(of: " ") {
-            fields.append(String(rest[..<space]))
-            rest = rest[rest.index(after: space)...]
-        }
-        fields.append(String(rest))
-        return fields
+        line.utf8.split(separator: 0x20, maxSplits: maxSplits, omittingEmptySubsequences: false)
+            .map { String(decoding: $0, as: UTF8.self) }
     }
 
     private static func makeChange(path: String, originalPath: String?, xy: String) -> FileChange {
@@ -391,8 +391,10 @@ public enum GitParsers {
     /// "\303\244"). Works on raw UTF-8 bytes and decodes at the end, so
     /// multi-byte sequences survive intact. Unquoted paths pass through unchanged.
     public static func unquoteGitPath(_ raw: String) -> String {
-        guard raw.hasPrefix("\""), raw.hasSuffix("\""), raw.count >= 2 else { return raw }
-        let utf8 = Array(raw.dropFirst().dropLast().utf8)
+        // The opening quote can also share a Character with a combining mark.
+        let quoted = raw.utf8
+        guard quoted.first == 0x22, quoted.last == 0x22, quoted.count >= 2 else { return raw }
+        let utf8 = Array(quoted.dropFirst().dropLast())
         let backslash: UInt8 = 0x5C
         var bytes: [UInt8] = []
         bytes.reserveCapacity(utf8.count)

@@ -65,6 +65,26 @@ final class GitIntegrationTests: XCTestCase {
         XCTAssertNil(status.upstream)
     }
 
+    func testStatusPreservesLeadingCombiningMarksWithEitherQuoteSetting() throws {
+        let added = "\u{0301}added.txt"
+        let renamed = "\u{0301}renamed.txt"
+        let untracked = "\u{0301}untracked.txt"
+        let quoted = "\u{0301}with\ttab.txt"
+        try write("added", to: added)
+        try run(["add", "--", added])
+        try run(["mv", "--", "a.txt", renamed])
+        try write("untracked", to: untracked)
+        try write("quoted", to: quoted)
+
+        for setting in ["true", "false"] {
+            try run(["config", "core.quotePath", setting])
+            let status = try client.status()
+            XCTAssertEqual(Set(status.staged.map(\.path)), [added, renamed], setting)
+            XCTAssertEqual(status.staged.first { $0.path == renamed }?.originalPath, "a.txt", setting)
+            XCTAssertEqual(Set(status.unstaged.map(\.path)), [untracked, quoted], setting)
+        }
+    }
+
     func testLogContainsMergeWithTwoParentsAndHeadDecoration() throws {
         let commits = try client.log(limit: 50)
         XCTAssertEqual(commits.count, 4) // c1, c2, c3, merge

@@ -234,6 +234,17 @@ final class GitParsersTests: XCTestCase {
         }
     }
 
+    func testStatusCombiningMarksDoNotHideBranchOrConflict() {
+        let status = GitParsers.parseStatus("""
+        # branch.head \u{0301}feature
+        # branch.upstream \u{0301}remote/main
+        u UU N... 100644 100644 100644 100644 aaa bbb ccc \u{0301}both changed.txt
+        """)
+        XCTAssertEqual(status.head, "\u{0301}feature")
+        XCTAssertEqual(status.upstream, "\u{0301}remote/main")
+        XCTAssertEqual(status.conflicted.map(\.path), ["\u{0301}both changed.txt"])
+    }
+
     func testParseStatusUnbornBranch() {
         let output = """
         # branch.oid (initial)
