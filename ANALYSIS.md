@@ -2686,24 +2686,6 @@ that the delimited region is data.
 
 ### o-A4 · Cancelling a generation neither cancels the request nor says anything — S
 
-### o-A5 · A Keychain read failure makes Save **delete** the stored key — M
-
-`KeychainStore.read` collapses every `OSStatus` into nil
-(`KeychainStore.swift:60`) — "no item stored" and "could not read the item"
-become the same answer. That nil flows into the Settings field
-(`SettingsView.swift:136`), and `save()` writes the field's contents with no
-notion of "unchanged", where an empty string means **delete**.
-
-So a locked keychain, a denied prompt, or any transient `SecItemCopyMatching`
-failure shows an empty API-key field; the user presses Save for an unrelated
-reason (changing the model, say) and **their key is destroyed**. `SecretService`
-on Linux has the same shape.
-
-**Fix:** `read` returns nil only for `errSecItemNotFound` and throws otherwise.
-Settings tracks whether the field ever loaded successfully and treats "empty and
-never loaded" as *leave alone*, with an explicit **Remove Key** button for when
-deletion is what the user means.
-
 ### o-A6 · Local OpenAI-compatible servers cannot be used at all — S
 
 Both network entry points hard-fail on a missing key *before* looking at the

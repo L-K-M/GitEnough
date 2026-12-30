@@ -121,7 +121,8 @@ private struct GeneralSettingsView: View {
 
 // MARK: - AI
 
-private struct AISettingsView: View {
+/// Not private, so that the tests can open it.
+struct AISettingsView: View {
 
     @State private var provider: LLMConfiguration.Provider
     @State private var baseURL: String
@@ -133,13 +134,31 @@ private struct AISettingsView: View {
     @State private var models: [String] = []
     @State private var isLoadingModels = false
     @State private var modelsError: String?
+    /// Knows whether the key field was edited. Only then does a save write the key.
+    @State private var edit = SettingsEditState()
 
-    init() {
-        let config = LLMConfiguration.load()
+    private let defaults: UserDefaults
+    private let saveAPIKey: (String) throws -> Void
+
+    init(defaults: UserDefaults = .standard,
+         storedKey: SecretLookup = LLMConfiguration.apiKeyLookup,
+         saveAPIKey: @escaping (String) throws -> Void = LLMConfiguration.saveAPIKey) {
+        self.defaults = defaults
+        self.saveAPIKey = saveAPIKey
+        let config = LLMConfiguration.load(defaults: defaults)
         _provider = State(initialValue: config.provider)
         _baseURL = State(initialValue: config.baseURL)
         _model = State(initialValue: config.model)
-        _apiKey = State(initialValue: LLMConfiguration.apiKey ?? "")
+        switch storedKey {
+        case .found(let key):
+            _apiKey = State(initialValue: key)
+        case .absent:
+            break
+        case .unavailable:
+            _statusMessage = State(initialValue: "Couldn't read the stored API key, so it is not shown. "
+                + "Saving will leave it as it is unless you type a new one.")
+            _statusIsError = State(initialValue: true)
+        }
     }
 
     /// The fetched models, with the current value pinned in case the provider's
@@ -171,6 +190,7 @@ private struct AISettingsView: View {
 
             SecureField("API key", text: $apiKey)
                 .help("Stored in the macOS Keychain, never in plain text.")
+                .onChange(of: apiKey) { edit.editKey() }
 
             if models.isEmpty {
                 TextField("Model", text: $model)
@@ -223,9 +243,11 @@ private struct AISettingsView: View {
     }
 
     private func save() {
-        LLMConfiguration(provider: provider, baseURL: baseURL, model: model).save()
+        LLMConfiguration(provider: provider, baseURL: baseURL, model: model).save(defaults: defaults)
         do {
-            try LLMConfiguration.saveAPIKey(apiKey)
+            // An empty field can also mean that the Keychain could not be read, and
+            // writing an empty key deletes the stored one.
+            if let key = edit.keyPayload(displayed: apiKey) { try saveAPIKey(key) }
             statusIsError = false
             statusMessage = "Saved."
         } catch {
