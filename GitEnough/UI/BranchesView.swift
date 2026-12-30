@@ -42,7 +42,7 @@ struct BranchesView: View {
         guard let branch = selectedBranch, !branch.isHead,
               !viewModel.isBusy, !viewModel.mergeState.isInProgress else { return false }
         guard branch.isRemote else { return true }
-        guard let local = branch.localNameForRemote else { return false }
+        guard let local = branch.localName(among: viewModel.remotes) else { return false }
         return !localBranches.contains { $0.name == local }
     }
 
@@ -145,7 +145,7 @@ struct BranchesView: View {
                         .tag(BranchRowID.branch(branch.refName))
                         .nativeListRowFocus(isSelected: selection == .branch(branch.refName), focusRequest: listFocusRequest)
                         .contextMenu {
-                            if let local = branch.localNameForRemote,
+                            if let local = branch.localName(among: viewModel.remotes),
                                !localBranches.contains(where: { $0.name == local }) {
                                 Button("Check Out as \(local)") { viewModel.checkout(branch: branch) }
                                     .disabled(viewModel.isBusy || viewModel.mergeState.isInProgress)

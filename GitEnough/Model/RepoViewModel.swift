@@ -622,7 +622,7 @@ public final class RepoViewModel: ObservableObject, Identifiable {
 
     public func checkout(branch: Branch) {
         if branch.isRemote {
-            guard let local = branch.localNameForRemote else { return }
+            guard let local = branch.localName(among: remotes) else { return }
             perform("Checking out \(local)…") {
                 try $0.checkoutTracking(remoteBranch: branch.refName, localName: local)
             }

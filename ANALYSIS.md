@@ -527,13 +527,6 @@ in place instead of flashing a spinner every poll, while still bumping
 per applied snapshot, only while a file is selected. **Test:** select a modified
 file, rewrite it on disk, refresh, assert `selectedFileDiff` changed.
 
-### o-L9 · `localNameForRemote` splits at the first slash, so slash-named remotes produce wrong local branches — S
-
-`Branch.localNameForRemote` (`GitModels.swift:64`) takes everything after the
-first `/`. For a remote literally named `up/stream`, tracking `up/stream/feature`
-offers to create a local branch called `stream/feature`. `Remote.split` already
-solves this correctly by longest configured prefix; route this through it.
-
 ### o-L13 · `discard` on a corrupt HEAD ref silently unstages instead of reporting the breakage — S
 
 Found while testing PR #97's guard. Verified against git 2.43 with

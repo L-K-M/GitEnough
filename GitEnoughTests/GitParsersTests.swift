@@ -273,7 +273,7 @@ final class GitParsersTests: XCTestCase {
         XCTAssertTrue(branches[1].upstream == nil)
         XCTAssertTrue(branches[2].isRemote)
         XCTAssertEqual(branches[2].refName, "refs/remotes/origin/main")
-        XCTAssertEqual(branches[2].localNameForRemote, "main")
+        XCTAssertEqual(branches[2].localName(among: []), "main")
         XCTAssertTrue(branches.allSatisfy { !$0.upstreamGone })
     }
 

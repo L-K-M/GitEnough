@@ -61,11 +61,15 @@ public struct Branch: Identifiable, Hashable {
 
     /// For a remote branch like "origin/main", the local name "main" a tracking
     /// checkout would get. Nil for HEAD symref entries (e.g. "origin/HEAD").
-    public var localNameForRemote: String? {
-        guard isRemote else { return nil }
-        guard let slash = name.firstIndex(of: "/") else { return nil }
-        let rest = name[name.index(after: slash)...]
-        return rest == "HEAD" ? nil : String(rest)
+    ///
+    /// The configured remotes decide where that name begins, because the name of a
+    /// remote can contain slashes too. The first slash is only for branches whose
+    /// remote is no longer configured.
+    public func localName(among remotes: [Remote]) -> String? {
+        guard isRemote, let slash = name.firstIndex(of: "/") else { return nil }
+        let rest = Remote.split(upstream: name, among: remotes)?.branch
+            ?? String(name[name.index(after: slash)...])
+        return rest == "HEAD" ? nil : rest
     }
 }
 
