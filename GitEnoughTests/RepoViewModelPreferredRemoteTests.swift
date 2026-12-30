@@ -30,4 +30,34 @@ final class RepoViewModelPreferredRemoteTests: XCTestCase {
         XCTAssertEqual(RepoViewModel.preferredRemote(upstream: "ghost/main",
                                                      remotes: [fork, origin])?.name, "origin")
     }
+
+    // MARK: - The branch of a pull request
+
+    private func head(of branch: String, upstream: String?, onRemote names: [String]) -> String {
+        let branches = names.map {
+            Branch(name: $0, refName: "refs/remotes/\($0)", isRemote: true, isHead: false,
+                   upstream: nil, ahead: 0, behind: 0)
+        }
+        return RepoViewModel.pullRequestHead(branch: branch, upstream: upstream, base: "main",
+                                             remote: origin, branches: branches, remotes: [fork, origin])
+    }
+
+    func testPullRequestUsesTheNameOnTheRemote() {
+        XCTAssertEqual(head(of: "topic", upstream: "origin/feature",
+                            onRemote: ["origin/main", "origin/feature"]), "feature")
+        XCTAssertEqual(head(of: "topic", upstream: "origin/topic",
+                            onRemote: ["origin/main", "origin/topic"]), "topic")
+        XCTAssertEqual(head(of: "topic", upstream: nil,
+                            onRemote: ["origin/main", "origin/topic"]), "topic")
+    }
+
+    /// `git checkout -b topic origin/main` makes `topic` follow `main`, and a push
+    /// without `-u` leaves it that way.
+    func testABranchThatFollowsItsBaseKeepsItsOwnName() {
+        XCTAssertEqual(head(of: "topic", upstream: "origin/main",
+                            onRemote: ["origin/main", "origin/topic"]), "topic")
+        XCTAssertEqual(head(of: "topic", upstream: "origin/develop",
+                            onRemote: ["origin/main", "origin/develop", "origin/topic"]), "topic")
+        XCTAssertEqual(head(of: "topic", upstream: "origin/main", onRemote: ["origin/main"]), "topic")
+    }
 }

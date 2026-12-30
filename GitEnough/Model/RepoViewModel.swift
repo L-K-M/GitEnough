@@ -585,19 +585,34 @@ public final class RepoViewModel: ObservableObject, Identifiable {
         // lookup runs off it — only URLSession, no process to block on.
         let fallbackBase = branches.contains { $0.isRemote && $0.name == "\(remote.name)/master" }
             ? "master" : "main"
-        queue.async { [weak self] in
+        queue.async { [weak self, status, branches, remotes] in
             let base = self?.client.remoteDefaultBranch(remote: remote.name) ?? fallbackBase
+            let head = Self.pullRequestHead(branch: branch, upstream: status.upstream, base: base,
+                                            remote: remote, branches: branches, remotes: remotes)
             Task { [weak self] in
                 let resolution = await PullRequestFinder.shared
-                    .resolvePullRequest(for: forge, headBranch: branch)
+                    .resolvePullRequest(for: forge, headBranch: head)
                 let url = resolution.pullRequest?.url
-                    ?? resolution.forge.newPullRequestURL(base: base, head: branch)
+                    ?? resolution.forge.newPullRequestURL(base: base, head: head)
                 await MainActor.run { [weak self] in
                     self?.isResolvingPullRequest = false
                     Platform.open(url)
                 }
             }
         }
+    }
+
+    /// The name on `remote` of the branch that a pull request is for.
+    ///
+    /// Usually that is the local name. But `topic` can also be pushed as
+    /// `origin/feature`, and only the upstream knows that. An upstream that is the
+    /// base doesn't count: a new branch follows the one it was created from.
+    static func pullRequestHead(branch: String, upstream: String?, base: String, remote: Remote,
+                                branches: [Branch], remotes: [Remote]) -> String {
+        guard !branches.contains(where: { $0.isRemote && $0.name == "\(remote.name)/\(branch)" }),
+              let pushed = Remote.split(upstream: upstream, among: remotes, localBranch: branch)?.branch,
+              pushed != base else { return branch }
+        return pushed
     }
 
     /// The remote the app actually works against: the branch's upstream remote
