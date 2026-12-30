@@ -128,6 +128,20 @@ final class RepoViewModelIntentTests: XCTestCase {
         XCTAssertEqual(restored.draftCommitMessage, "")
     }
 
+    /// The name of a remote can contain slashes itself.
+    func testChecksOutABranchOfARemoteWithASlashInItsName() throws {
+        _ = try git(["remote", "add", "up/stream", "https://example.invalid/acme/widget.git"])
+        _ = try git(["update-ref", "refs/remotes/up/stream/feature", "refs/heads/main"])
+        let model = makeViewModel()
+
+        model.checkout(branch: try XCTUnwrap(model.branches.first { $0.name == "up/stream/feature" }))
+        waitForOperations(on: model)
+
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(try client.status().head, "feature")
+        XCTAssertEqual(try client.status().upstream, "up/stream/feature")
+    }
+
     private func threeStashes() throws -> [StashEntry] {
         for content in ["oldest", "middle", "newest"] {
             try write(content + "\n")

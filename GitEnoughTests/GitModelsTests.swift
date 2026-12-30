@@ -88,4 +88,20 @@ final class GitModelsTests: XCTestCase {
 
         XCTAssertEqual(modification.affectedPaths, ["file.txt"])
     }
+
+    // MARK: - Local name of a remote branch
+
+    func testTheRemotesDecideWhereTheNameOfABranchBegins() {
+        let remotes = ["origin", "up/stream"].map { Remote(name: $0, url: "https://example.invalid/\($0).git") }
+        func localName(_ name: String) -> String? {
+            Branch(name: name, refName: "refs/remotes/\(name)", isRemote: true, isHead: false,
+                   upstream: nil, ahead: 0, behind: 0).localName(among: remotes)
+        }
+        XCTAssertEqual(localName("origin/main"), "main")
+        XCTAssertEqual(localName("origin/topic/one"), "topic/one")
+        XCTAssertEqual(localName("up/stream/feature"), "feature")
+        XCTAssertNil(localName("up/stream/HEAD"))
+        // Its remote was removed from the configuration.
+        XCTAssertEqual(localName("gone/feature"), "feature")
+    }
 }
